@@ -1,0 +1,65 @@
+  Decode 通信    |    入选传输与下发				  传输拆分    |    各类耗时为累计值，MC² 含融合计算和等待，无法单独分离链路耗时																		
+																						
+阶段	"Stage 实测耗时
+ms / step · 第 10 页"	"通信耗时占本段 Stage 的比例
+% · 本段传输耗时 ÷ 本段实测耗时"	"带宽利用率
+含 MC² 估算，排除下发"	显式 HCCL / ms	MC² / ms	下发 / ms	传输 / ms	显式带宽利用率	MC² 等效利用率	传输量 GB												
+PP0	50.035	25.55%	5.55%	8.270	4.513	4.314	12.783	5.86%	4.97%	1.535												
+算子与执行位置			单个 step 的调用与耗时				消息量、理论耗时与带宽利用率						链路	输入张量   |   通信库或原始记录			输出张量   |   通信库或原始记录			通信依据与关联组		
+"阶段
+PP 编号"	"模块
+执行位置"	"算子 / Kernel Name
+按组 ID 关联 Kernel 汇总"	"调用次数
+次 / step
+第 10 页 G 列"	"单次耗时
+µs / 次
+总时长 ÷ 总次数"	"累计实测耗时
+ms / step
+D × E ÷ 10³"	"占所在单段耗时
+% · F ÷ 本段 B"	"每卡消息量 S
+MB / 次
+元素数 × 字节数 ÷ 10⁶"	"每卡消息量
+GB / step
+H × D ÷ 10³"	"折算系数
+无量纲
+第 4 页第七节"	"单向带宽 GB/s
+第 4 页 B14 或 B16"	"理论耗时
+ms / step
+I × J × 10³ ÷ K"	"单算子带宽利用率
+% · L ÷ F"	"链路类型
+TP / MC² / 下发"	"输入 Shape
+逻辑元素或原始维度"	"输入 Dtype
+载荷类型"	"输入 Format
+逻辑或原始格式"	"输出 Shape
+逻辑元素或原始维度"	"输出 Dtype
+沿用输入"	"输出 Format
+原始上报状态"	"消息量依据
+通信库或均衡假设"	"通信域
+卡数"	"组 ID
+Kernel 汇总 X"
+PP0	通信下发	HcclLaunchAicpuKernel	64	61.686	3.948	7.89%					—	—	下发	N/A	N/A	N/A	N/A	N/A	N/A	仅下发，不计传输	—	37
+PP0	主干词嵌入	"reduceScatter
+hcom_reduceScatter_AicpuKernel_721_1_8"	1	434.895	0.435	0.87%	201.327	0.201326592	0.250	1,008.000	0.049932190	11.48%	TP	100663296	BF16	逻辑元素	50331648	BF16	逻辑元素	COMMUNICATION_OP · count 为分片元素数。取完整输入，按 BF16 计。	2	54
+PP0	Indexer 候选汇集	"allGather
+hcom_allGather__503_1_8"	60	14.870	0.892	1.78%	0.557	0.033423360	0.375	1,008.000	0.012434286	1.39%	TP	34816	INT32	逻辑元素	139264	INT32	逻辑元素	DB · 4 卡 × 34816 INT32，取完整输出	4	69
+PP0	主干行并行归约	"reduceScatter
+hcom_reduceScatter_AicpuKernel_503_2_8"	63	33.338	2.100	4.20%	3.342	0.210567168	0.375	1,008.000	0.078336000	3.73%	TP	1671168	BF16	逻辑元素	417792	BF16	逻辑元素	COMMUNICATION_OP · count 为分片元素数。取完整输入，按 BF16 计。	4	79
+PP0	主干隐藏态汇集	"allGather
+hcom_allGather__503_3_8"	68	30.306	2.061	4.12%	3.342	0.227278848	0.375	1,008.000	0.084553143	4.10%	TP	417792	BF16	逻辑元素	1671168	BF16	逻辑元素	DB · 4 卡 × 417792 BF16，取完整输出	4	83
+PP0	MC² · 分发	MoeDistributeDispatchV3	57	21.659	1.235	2.47%	0.832	0.047442240	1.000	1,008.000	0.047065714	3.81%	MC²	6164;68,6144;68,4;;68;;;	INT32;DT_BF16;INT32;DT_UNDEFINED;BOOL;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED	ND;ND;ND;NULL;ND;NULL;NULL;NULL	4352,6144;4352,192;557056;8;128;1;4352	DT_FLOAT4_E2M1;DT_FLOAT8_E8M0;INT32;INT64;INT32;INT32;FLOAT	ND;ND;ND;ND;ND;ND;ND	均衡估算 · 68 × 4 × 15/16 × 6144 × (0.5 + 1/32) B，含 scale	16	96
+PP0	MC² · 合并	MoeDistributeCombineV3	57	57.518	3.279	6.55%	3.133	0.178606080	1.000	1,008.000	0.177188571	5.40%	MC²	6164;4352,6144;68,4;557056;128;68,4;1;68;;;;4352;;;;;;;	INT32;DT_BF16;INT32;INT32;INT32;FLOAT;INT32;BOOL;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;FLOAT;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED;DT_UNDEFINED	ND;ND;ND;ND;ND;ND;ND;ND;NULL;NULL;NULL;ND;NULL;NULL;NULL;NULL;NULL;NULL;NULL	68,6144	DT_BF16	ND	均衡估算 · 68 × 4 × 15/16 × 6144 × 2 B，BF16	16	100
+PP0	通信下发	HcclLaunchAicpuKernel	3	122.180	0.367	0.73%					—	—	下发	N/A	N/A	N/A	N/A	N/A	N/A	仅下发，不计传输	—	142
+PP0	草稿词嵌入	"reduceScatter
+hcom_reduceScatter_AicpuKernel_721_5_8"	1	435.217	0.435	0.87%	201.327	0.201326592	0.250	1,008.000	0.049932190	11.47%	TP	100663296	BF16	逻辑元素	50331648	BF16	逻辑元素	COMMUNICATION_OP · count 为分片元素数。取完整输入，按 BF16 计。	2	183
+PP0	草稿层归约	"allReduce
+hcom_allReduce__503_193_8"	11	67.461	0.742	1.48%	2.925	0.032169984	1.000	1,008.000	0.031914667	4.30%	TP	1462272	BF16	逻辑元素	1462272	BF16	逻辑元素	DB · 4 卡 × 1462272 BF16，按单卡输入计	4	185
+PP0	草稿输出头	"alltoall
+hcom_alltoall__721_7_8"	1	900.852	0.901	1.80%	44.814	0.044814336	1.000	1,008.000	0.044458667	4.94%	TP	44814336	BF16	逻辑元素	44814336	BF16	逻辑元素	DB · 2 卡 × 22407168 BF16，按对端分片计	2	217
+PP0	草稿输出头	"allGather
+hcom_allGather_AicpuKernel_503_204_8"	1	703.323	0.703	1.41%	358.515	0.358514688	0.375	1,008.000	0.133376000	18.96%	TP	44814336	BF16	逻辑元素	179257344	BF16	逻辑元素	DB · 4 卡 × 44814336 BF16，取完整输出	4	219
+																						
+  消息量校验    |    逐条匹配数据库算子名及纳秒时间戳，按实际通信域区分 2 卡、4 卡和 16 卡																						
+HCCL 以 COMMUNICATION_OP 的 count、rankSize、dataType 为准。AllGather 取完整输出，ReduceScatter 取完整输入。两者按单节点 (n−1)/(2n) 折算。																						
+AllReduce 取输入，AllToAll 取每个对端分片量 × (n−1)。草稿输出头的 2 卡交换只计远端分片。通信记录缺少张量格式时按逻辑元素标注。																						
+MC² 分发按 FP4 加每 32 个值一个 scale，合并按 BF16。假设 16 卡均衡，扣除 1/16 本地份额，不含元数据。按融合核全时长算等效带宽。																						
+下发任务不传输有效载荷，排除在传输占比和带宽分母之外。第 10 页逐步表统计所有通信，本页只统计达到筛选门槛的组。																						
