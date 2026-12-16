@@ -1,0 +1,53 @@
+  Prefill Vector    |    整网 95% 入选向量组								  QK Norm / RoPE / Cache    |    单次 FP32 运算量估算													
+  QK Norm、RoPE 和 Cache 写入属于 Attention 前处理。下表按实际运算精度折算，计算方法见第 4 页第六节。								归一化头数 h / 卡	头维 d	旋转维 r	运算精度										
+"阶段
+PP 编号"	"Vector 组数
+按本段计数"	"Vector 累计耗时
+ms / chunk · Σ F"	"占 Stage 耗时
+% · C ÷ E"	"Stage 实测耗时
+ms · 第 5 页"	"总算量 / chunk
+TFLOP 或 TOP
+Σ(D × K)"	"理论耗时
+ms / chunk · Σ M"	"Vector 算力利用率
+% · G ÷ C"	19	128	64	FP32 · BF16 仅用于存储与转换										
+PP0	1	10.061	2.07%	485.312	0.007010	0.304772	3.03%	  h = Q 头 + K 头 + Index Q 头 + 1 个 Index K 头。T 取本行输入首维，r 取 cos/sin 张量末维。													
+PP1	1	11.759	2.43%	483.918	0.007789	0.338636	2.88%	  每头 RMSNorm 计 5d + 2 次，含权重加一、除法、加 ε 和一次倒平方根。RoPE 每对元素 4 乘 2 加减，共 3r 次。													
+合计	2	21.820	2.25%	969.230	0.014798	0.643408	2.95%	  按本地 minimax_qknorm_rope_cache.py 中的 _norm_rope 估算。格式转换、限幅、地址计算及缓存读写不计入算量。													
+算子与执行位置			单个 chunk 的调用与耗时				单次向量运算量				向量算量计算式、理论耗时与利用率			设备与组 ID		输入张量			输出张量		
+"阶段
+PP 编号"	"模块
+执行位置"	"算子
+Kernel 汇总 D"	"调用次数
+次 / chunk
+第 5 页 G 列"	"单次耗时
+µs / 次
+总时长 ÷ 总次数"	"累计实测耗时
+ms / chunk
+D × E ÷ 10³"	"占所在单段耗时
+% · F ÷ 本段 E"	"FP32 算量
+TFLOP / 次
+本精度 FLOP ÷ 10¹²"	"BF16 算量
+TFLOP / 次
+本精度 FLOP ÷ 10¹²"	"INT8 算量
+TOP / 次
+本精度 OP ÷ 10¹²"	"总算量
+TFLOP 或 TOP / 次
+H + I + J"	"单次向量算量计算式
+TFLOP 或 TOP / 次
+运算次数 ÷ 10¹²"	"理论耗时
+ms / chunk
+D × Σ(算量 ÷ 峰值) × 10³"	"单算子 Vector
+算力利用率
+% · M ÷ F"	"设备编号
+采样设备 ID"	"组 ID
+Kernel 汇总 X"	"输入 Shape
+各维长度"	"输入 Dtype
+元素类型"	"输入 Format
+存储格式"	"输出 Shape
+各维长度"	"输出 Dtype
+元素类型"	"输出 Format
+存储格式"
+PP0	Attention · QK 前处理	"QK Norm / RoPE / Cache
+_minimax_qknorm_rope_cache_kernel"	27	372.612	10.061	2.07%	0.000259621	0.000000000	0.000000000	0.000259621	T × h × (5d + 2 + 3r) ÷ 10¹²	0.304772	3.03%	1	118	16384,2560;16384,2560;1048576,64;16384;128	DT_BF16;DT_BF16;DT_BF16;INT64;DT_BF16	ND;ND;ND;ND;ND	N/A	N/A	N/A
+PP1	Attention · QK 前处理	"QK Norm / RoPE / Cache
+_minimax_qknorm_rope_cache_kernel"	30	391.982	11.759	2.43%	0.000259621	0.000000000	0.000000000	0.000259621	T × h × (5d + 2 + 3r) ÷ 10¹²	0.338636	2.88%	5	119	16384,2560;16384,2560;1048576,64;16384;128	DT_BF16;DT_BF16;DT_BF16;INT64;DT_BF16	ND;ND;ND;ND;ND	N/A	N/A	N/A
