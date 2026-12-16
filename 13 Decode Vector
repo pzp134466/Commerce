@@ -1,0 +1,63 @@
+  Decode Vector    |    4 组流水计时，1 组可折算 FP32 算量								QK Norm 与 RoPE    |    FP32 算量假设													
+四组均计入时长。完整利用率缺少执行精度或排序操作数，单独列出可估算部分。								归一化头 h	头维 d	旋转维 r	位置 T										
+"阶段
+PP 编号"	"Vector 组数
+按本段计数"	"Vector 累计耗时
+ms / step · Σ F"	"占 Stage 耗时
+% · C ÷ E"	"Stage 实测耗时
+ms · 第 10 页"	"总算量 / step
+TFLOP 或 TOP
+Σ(D × K)"	"理论耗时
+ms / step · Σ M"	"Vector 算力利用率
+% · G ÷ C"	22	128	64	272										
+PP0	4	3.419	6.83%	50.035	待核实	待核实	待核实														
+整网	4	3.419	6.83%	50.035	待核实	待核实	待核实														
+算子与执行位置			单个 step 的调用与耗时				单次向量运算量				向量算量计算式、理论耗时与利用率			设备与组 ID		输入张量			输出张量		
+"阶段
+PP 编号"	"模块
+执行位置"	"算子
+Kernel 汇总 D"	"调用次数
+次 / step
+第 10 页 G 列"	"单次耗时
+µs / 次
+总时长 ÷ 总次数"	"累计实测耗时
+ms / step
+D × E ÷ 10³"	"占所在单段耗时
+% · F ÷ 本段 E"	"FP32 算量
+TFLOP / 次
+本精度 FLOP ÷ 10¹²"	"BF16 算量
+TFLOP / 次
+本精度 FLOP ÷ 10¹²"	"INT8 算量
+TOP / 次
+本精度 OP ÷ 10¹²"	"总算量
+TFLOP 或 TOP / 次
+H + I + J"	"单次向量算量计算式
+TFLOP 或 TOP / 次
+运算次数 ÷ 10¹²"	"理论耗时
+ms / step
+D × Σ(算量 ÷ 峰值) × 10³"	"单算子 Vector
+算力利用率
+% · M ÷ F"	"设备编号
+采样设备 ID"	"组 ID
+Kernel 汇总 X"	"输入 Shape
+各维长度"	"输入 Dtype
+元素类型"	"输入 Format
+存储格式"	"输出 Shape
+各维长度"	"输出 Dtype
+元素类型"	"输出 Format
+存储格式"
+PP0	QK Norm 与 RoPE	_minimax_qknorm_rope_cache_kernel	60	22.015	1.321	2.64%	0.000004991	0.000000000	0.000000000	0.000004991	T × h × (5d + 2 + 3r) ÷ 10¹²，r 沿用 v43。缓存写入和格式转换不计。	0.013019103	0.99%	0	61	N/A	N/A	N/A	N/A	N/A	N/A
+PP0	Indexer 评分与选页	_merge_candidates	60	13.257	0.795	1.59%					跨 4 卡合并候选，比较与交换次数未上报，仅计流水	—	待核实	0	71	N/A	N/A	N/A	N/A	N/A	N/A
+PP0	Indexer 评分与选页	_index_topk_sorted_postprocess_kernel	60	8.866	0.532	1.06%					有效页过滤和排序，缺少排序指令计数，仅计流水	—	待核实	0	72	N/A	N/A	N/A	N/A	N/A	N/A
+PP0	残差与归一化	"AddRmsNorm
+aclnnAddRmsNorm_AddRmsNorm_AddRmsNorm"	120	6.426	0.771	1.54%					残差及 RMSNorm，内部精度未上报，仅计流水	—	待核实	0	82	68,6144;68,6144;6144	DT_BF16;DT_BF16;DT_BF16	ND;ND;ND	68,6144;68,1;68,6144	DT_BF16;FLOAT;DT_BF16	ND;ND;ND
+																					
+  流水计数    |    VEC 忙碌率与有效算力利用率分开统计																					
+组 ID	模块	算子	累计 ms	VEC 占比	MTE2 占比	理论 ms	算力利用率														
+61	QK Norm 与 RoPE	_minimax_qknorm_rope_cache_kernel	1.321	85.90%	18.15%	0.013019	0.99%														
+71	Indexer 评分与选页	_merge_candidates	0.795	83.59%	0.08%	—	—														
+72	Indexer 评分与选页	_index_topk_sorted_postprocess_kernel	0.532	51.87%	0.11%	—	—														
+82	残差与归一化	AddRmsNorm	0.771	38.86%	30.16%	—	—														
+																					
+QK 归一化头数为 16 个 Q、1 个 K、4 个索引 Q 和 1 个索引 K。参照 minimax_qknorm_rope_cache.py 的 FP32 计算，T 取上游投影输出 272。																					
+候选合并与排序包含比较、交换及整数操作。AddRmsNorm 缺少内部计算精度。三组均保留真实耗时与流水计数，整组算力利用率待核实。																					
