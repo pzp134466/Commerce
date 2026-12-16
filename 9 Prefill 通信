@@ -1,0 +1,59 @@
+  Prefill 通信    |    第 8 批整网 95% 入选通信组																						
+																						
+阶段	"Stage 实测耗时
+ms / chunk · 第 5 页"	"通信耗时占本段 Stage 的比例
+% · 本段传输耗时 ÷ 本段实测耗时"	"整网通信带宽利用率
+% · PP0 + PP1"																			
+PP0	485.312	23.34%	5.64%																			
+PP1	483.918	14.17%																				
+算子与执行位置			单个 chunk 的调用与耗时				消息量、理论耗时与带宽利用率						链路	输入张量   |   前序输出推算			输出张量   |   按通信类型推算			Kernel 汇总页索引		
+"阶段
+PP 编号"	"模块
+执行位置"	"算子 / Kernel Name
+按组 ID 关联 Kernel 汇总"	"调用次数
+次 / chunk
+第 5 页 G 列"	"单次耗时
+µs / 次
+总时长 ÷ 总次数"	"累计实测耗时
+ms / chunk
+D × E ÷ 10³"	"占所在单段耗时
+% · F ÷ 本段 B"	"每卡消息量 S
+MB / 次
+元素数 × 字节数 ÷ 10⁶"	"每卡消息量
+GB / chunk
+H × D ÷ 10³"	"折算系数
+无量纲
+第 4 页第七节"	"有效单向带宽 B
+GB/s
+第 4 页 B14 / B15"	"理论耗时
+ms / chunk
+I × J × 10³ ÷ K"	"单算子带宽利用率
+% · L ÷ F"	"链路类型
+TP / PP / 下发"	"输入 Shape
+前序主输出"	"输入 Dtype
+前序输出类型"	"输入 Format
+前序输出格式"	"输出 Shape
+按 TP 切分或汇集"	"输出 Dtype
+沿用输入"	"输出 Format
+原始上报状态"	"前序算子
+通信载荷的来源"	"前序组 ID
+数据来源"	"组 ID
+Kernel 汇总 X"
+PP0	前处理 · Embedding	"词嵌入归约
+hcom_allReduce_AicpuKernel_503_70_1"	1	5,099.413	5.099	1.051%	201.326592	0.201327	1.000000	1,008.00	0.199729	3.92%	TP	16384,6144	DT_BF16	ND	16384,6144	DT_BF16	未上报	TensorMove	70	72
+PP0	MoE · 集合通信控制	"集合通信下发
+HcclLaunchAicpuKernel"	58	101.966	5.914	1.219%							下发							仅下发，无通信载荷		109
+PP0	MoE · 残差 1	"AllGather
+hcom_allGather_AicpuKernel_503_82_1"	27	556.714	15.031	3.097%	201.326592	5.435818	0.375000	1,008.00	2.022254	13.45%	TP	4096,6144	DT_BF16	ND	16384,6144	DT_BF16	未上报	AddRmsNorm	107	112
+PP0	Attention · O proj	"ReduceScatter
+hcom_reduceScatter_AicpuKernel_503_83_1"	27	1,200.329	32.409	6.678%	201.326592	5.435818	0.375000	1,008.00	2.022254	6.24%	TP	16384,6144	DT_BF16	ND	4096,6144	DT_BF16	未上报	QuantBatchMatmulV3	138	140
+PP0	后处理 · PP 发送	"发送张量
+hcom_send_AicpuKernel_590_4_1"	4	15,180.320	60.721	12.512%	201.326592	0.805306	1.000000	1,008.00	0.798915	1.32%	PP	16384,6144	DT_BF16	ND				PP0 段末 AllGather	159	161
+PP1	前处理 · PP 接收	"接收张量
+hcom_receive_AicpuKernel_590_4_1"	4	3,992.947	15.972	3.301%	201.326592	0.805306	1.000000	1,008.00	0.798915	5.00%	PP	16384,6144	DT_BF16	ND	16384,6144	DT_BF16	未上报	PP0 Send	161	73
+PP1	MoE · 集合通信控制	"集合通信下发
+HcclLaunchAicpuKernel"	62	110.140	6.829	1.411%							下发							仅下发，无通信载荷		110
+PP1	MoE · 残差 1	"AllGather
+hcom_allGather_AicpuKernel_097_65_1"	29	523.053	15.169	3.135%	201.326592	5.838471	0.375000	1,008.00	2.172050	14.32%	TP	4096,6144	DT_BF16	ND	16384,6144	DT_BF16	未上报	AddRmsNorm	108	113
+PP1	Attention · O proj	"ReduceScatter
+hcom_reduceScatter_AicpuKernel_097_64_1"	30	1,246.901	37.407	7.730%	201.326592	6.039798	0.375000	1,008.00	2.246949	6.01%	TP	16384,6144	DT_BF16	ND	4096,6144	DT_BF16	未上报	QuantBatchMatmulV3	139	141
