@@ -1,0 +1,63 @@
+文本主干参数	"配置值
+或计算结果"	"单位
+按参数"	参数含义		取值依据与逐项计算公式
+hidden_size	6,144	维	隐藏层宽度		用于投影、词表、归一化和前馈网络。
+num_attention_heads	64	头	注意力 Q 头数		Q 和 O 的投影宽度为 Q 头数 × head_dim。
+num_key_value_heads	4	头	注意力 KV 头数		K 和 V 各包含相同数量的头。
+head_dim	128	维	单个注意力头宽度		Q、K、V 和草稿模型使用相同的头维度。
+num_hidden_layers	60	层	主干总层数		各层都有主注意力和 Indexer。
+vocab_size	200,064	词元	词表大小		Embedding 与 LM Head 分开驻留，草稿复用二者。
+dense_layers	3	层	稠密 MLP 层数		moe_layer_freq 前三项为 0，对应第 0 至 2 层。
+moe_layers	57	层	MoE 层数		主干层数减去稠密层数。
+dense_intermediate_size	12,288	维	稠密 MLP 中间维度		gate、up、down 三个矩阵。
+intermediate_size	3,072	维	路由专家中间维度		每个路由专家有 w1、w2、w3 三个矩阵。
+shared_intermediate_size	3,072	维	共享专家中间维度		共享专家使用独立的中间维度。
+num_local_experts	128	个 / 层	路由专家数量		每个 MoE 层包含的全部路由专家。
+num_experts_per_tok	4	个 / token	路由 Top-K		影响计算量。常驻权重仍按所有专家计算。
+n_shared_experts	1	个 / 层	共享专家数量		每个 MoE 层都包含共享专家。
+sparse_num_index_heads	4	头	Indexer Q 头数		Indexer K 为单头，Q 为多头。
+sparse_index_dim	128	维	索引头宽度		Index-Q 与 Index-K 使用相同的维度。
+sparse_block_size	128	token	稀疏块大小		每个稀疏注意力块包含的 token 数。
+max_position_embeddings	1,048,576	token	最大位置长度		用于检查计划序列长度。
+sparse_topk_blocks	16	页	稀疏注意力 Top-K		每次参与计算的稀疏块数量上限。
+DSpark 草稿参数	数值	单位	含义		参数说明
+dspark_num_hidden_layers	5	层	草稿层数		每层含 Attention 与稠密 MLP，沿用主模型的头数和维度。
+target_layer_count	5	层	融合输入层数		取主模型第 3、17、31、45、59 层的隐藏状态。
+dspark_markov_rank	256	维	Markov 低秩维度		置信度头的输入宽度为 hidden_size 加 Markov 秩。
+dspark_ffn_hidden_size	12,288	维	草稿 MLP 中间维度		草稿模型没有路由专家和 Indexer。
+sliding_window	4,096	token	草稿注意力窗口		草稿模型中每层注意力可读取的历史长度。
+dspark_block_size	7	token	每轮推测长度		每轮推测解码生成的候选 token 数。
+ViT 视觉参数	"配置值
+或计算结果"	"单位
+按参数"	参数含义		取值依据与逐项计算公式
+vit_hidden_size	1,280	维	视觉隐藏维		每个图像 patch 在视觉编码器内的特征宽度。
+vit_attention_heads	16	头	视觉注意力头数		视觉 TP 需整除头数，头维按隐藏维除以头数计算。
+vit_num_layers	32	层	视觉编码器层数		各层含自注意力、两层前馈网络和两组 LayerNorm。
+vit_ffn_size	5,120	维	视觉 MLP 中间维		fc1 扩展到该维度，fc2 还原为视觉隐藏维。
+vit_patch_size	14	像素	空间 patch 边长		卷积核的高与宽均取此值。
+vit_image_size	672	像素	基准正方形图像边长		实际预处理可采用动态分辨率。
+vit_channels	3	通道	输入通道数		RGB 三通道。
+vit_temporal_patch	2	帧	时间卷积核深度		静态图像按一个时间块计算。
+vit_spatial_merge	2	倍	空间合并边长		每组相邻 patch 的数量为合并边长的平方。
+vit_projector_hidden	6,144	维	投影 MLP 中间维		投影与合并 MLP 第一层的输出宽度。
+vit_projection_dim	6,144	维	投影输出宽度		合并前的每个视觉特征宽度。
+vit_tokens_per_image	576	token / 图	基准视觉 token 数		（图像边长 ÷ patch 边长 ÷ 合并边长）²，不含文本标记。
+vit_head_dim	80	维	视觉头维		视觉隐藏维 ÷ 视觉注意力头数。
+  数据类型与存储开销    每值字节数 = 数据字节数 + 每组 scale 字节数 ÷ 组大小					
+数据类型 / 格式	"数据字节
+B / 值"	"分组大小
+值 / 组"	"Scale 字节
+B / 组"	"合计 B / 值
+B + D ÷ C"	存储规则与用途    |    无 scale 时取数据字节数
+FP32	4.0			4.00000	  主干 Norm、路由 gate 与偏置、视觉 Patch Embedding。
+BF16	2.0			2.00000	  词嵌入、输出头、草稿辅助参数与 KV、其余视觉权重。
+FP8 · E4M3	1.0			1.00000	   MXFP8 的数据部分及 A8C8 主 KV。
+FP4 · E2M1	0.5			0.50000	   每个数据占 4 位，两值打包到一个字节。
+E8M0	1.0			1.00000	   MXFP8 和 MXFP4 的分组 scale。
+UINT8	1.0			1.00000	   FP4 打包容器。每个容器放两个值，容量不重复累加。
+MXFP8 · W8A8	1.0	32	1.0	1.03125	   注意力与索引投影、稠密 MLP、共享专家及草稿矩阵。
+MXFP4 · W4A4	0.5	32	1.0	0.53125	   路由专家。每组共用一个 E8M0 scale。
+A8C8 · 主 KV	1.0			1.00000	   主 KV 按 FP8 数据字节数计，每个值占 1 B。
+A8C4 · 主 KV	0.5	16	2.0	0.62500	   FP4 数据，每组共用一个 BF16 scale。
+A4C4 · Indexer K	0.5	32	1.0	0.53125	   索引 K 按 MXFP4 保存，索引 Q 不占常驻缓存。
+字节 / GiB	1,073,741,824	   单卡容量使用二进制 GiB。			
