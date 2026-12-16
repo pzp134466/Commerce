@@ -1,0 +1,74 @@
+  一    单卡硬件规格    |    Prefill 与 Decode 共用，黄色单元格可调整。									
+硬件资源	单卡峰值或基准	单位	使用说明						
+Cube BF16	378	TFLOP/s	  矩阵运算按实际运算精度使用对应的 Cube 峰值。						
+Cube MXFP8	756	TFLOP/s	  FP8 矩阵乘按 MXFP8 峰值折算。						
+Cube MXFP4	1,513	TFLOP/s	  FP4 矩阵乘按 MXFP4 峰值折算。						
+Cube FP32	189	TFLOP/s	  FP32 矩阵运算按 Cube FP32 峰值折算。						
+Vector INT8	47	TOPS	  INT8 整数运算峰值，单位为每秒万亿次运算。						
+Vector BF16	47	TFLOP/s	  BF16 向量浮点运算峰值。						
+Vector FP32	23	TFLOP/s	  FP32 向量浮点运算峰值。各精度算量按第六节折算。						
+HBM 带宽	4	TB/s	  HBM 读写共用此带宽。1 TB/s = 1,000 GB/s。						
+UB 双向总带宽	2,016	GB/s	  UB 收发双向合计。						
+UB 单向上限	1,008	GB/s	  按收发对称取双向带宽的一半，作为下方三项的默认值。						
+TP 有效单向带宽 B	1,008	GB/s	  默认取 UB 单向上限，可用实测有效单向带宽替换。AllGather 和 ReduceScatter 按第七节分两部分计算。						
+PP 点对点基准	1,008	GB/s	  点对点通信按本端发送量或接收量统计。						
+EP / 跨卡基准	1,008	GB/s	  专家并行按本端单向流量统计，融合核内部通信不重复计时。						
+  二    并行策略     Prefill 与 Decode 按各自显存页的部署配置取值									
+推理阶段	"PP 段数
+卡数 ÷ TP ÷ DP"	"Attention TP
+并行度"	"路由 EP
+并行度"	"DP
+组数"	"主 KV CP
+并行度"	"Indexer CP
+并行度"	"Dense TP
+并行度"	"DSpark TP
+并行度"	"设备总数（卡）
+PP × TP × DP"
+Prefill	2	4	4	1	1	1	4	4	8
+Decode	1	4	16	4	1	4	8	4	16
+  三    流水占比与 Bound 判定    |    Prefill 与 Decode 共用									
+  流水占比阈值	60.00%	"  比较同组 MAC、MTE2、VEC 的时间占比。最高项低于左侧阈值时，建议复核。
+  各流水可重叠，占比合计可超过 100%。计数器只能提示瓶颈，不能单独证明硬件饱和。"							
+  最小领先幅度	5.00%	"  一般按占比最高项初判，并列时依次取 MAC、MTE2、VEC。最高项与次高项之差低于左侧阈值时，建议复核。
+  显式通信单独归类。融合算子结合内部计算和数据搬运判定，实测耗时只计一次。"							
+  1   分组与筛选	"  Prefill 按 chunk、Decode 按步统计。分组时对齐 PP 段、执行位置、算子名称及输入输出 Shape、Dtype、Format。
+  组耗时（ms）= 稳态单次均值（µs）× 统计窗口内的调用次数 ÷ 1,000。各 PP 段合并排序，按组耗时从高到低累计。
+  累计达到各段实测时长之和的 95% 时停止，计入跨线组及并列组。筛选包含图外任务与通信。"								
+  2   MFU / MAC	"  MAC 占比 = Σ aic_mac_time ÷ Σ Duration。各项按同组全部调用累加。
+  aic_mac_ratio 以单次 aicore_time 为分母。跨调用比较统一用累计 Duration 作分母。"								
+  3   MBU / MTE2	"  MTE2 占比 = MAX(Σ aic_mte2_time, Σ aiv_mte2_time) ÷ Σ Duration。分别累加两路时间，再取较大值。
+  MTE1、MTE3 不参与判定。MBU 根据读写量和带宽另行计算。"								
+  4   Vector / VEC	  VEC 流水占比 = Σ aiv_vec_time ÷ Σ Duration，用于初判向量流水瓶颈。向量算力利用率按第六节计算。								
+  5   通信	  显式通信任务的全部执行时间归入通信，记为 100%。仅下发的任务单独计时，不计入传输带宽。								
+  四    MFU    Model FLOPs Utilization    |    本表按 Cube 矩阵算量与对应精度峰值估算									
+  单次矩阵算量	  单次矩阵算量（TFLOP）= 2 × M × K × N ÷ 10¹²。多头和多分支按执行精度分别累加，总算量为各精度算量之和。								
+  理论耗时	  理论耗时（ms）= 调用次数 × Σ（各精度单次算量 ÷ 对应 Cube 峰值）× 1,000。单算子 MFU = 理论耗时 ÷ 累计实测耗时。								
+  矩阵 MFU	  矩阵 MFU = 入选矩阵组理论耗时之和 ÷ 这些组的累计实测耗时之和。融合算子的实测耗时只计一次。								
+  整网 MFU	  整网 MFU = 入选矩阵组理论耗时之和 ÷ 各 PP 段实测时长之和。未入选组的算量不计入分子，分母保留完整时长。								
+  五    MBU    基于输入与输出的逻辑访存量									
+  逻辑读写量		  读写量（GB）= 调用次数 × Σ（输入及输出张量元素数 × 每元素字节数）÷ 10⁹。每个输入读一次，每个输出写一次。							
+  理论耗时与 MBU		"  理论耗时（ms）= 读写量（GB）÷ HBM 峰值（TB/s）。单算子 MBU = 理论耗时 ÷ 累计实测耗时。
+  汇总 MBU = Σ 理论耗时 ÷ Σ 实测耗时，等价于总读写量 ÷ 同期理论读写量。无入选组时显示「—」。"							
+  六    Vector    向量算力利用率    |    混合精度计算方法									
+  分精度算量	  按执行精度统计单次运算量。浮点用 TFLOP，整数用 TOP，混合统计时总量用 TOP。输入输出的存储类型不能单独确定运算精度。								
+  理论耗时	  理论耗时（ms）= 调用次数 × Σ（各精度单次算量 ÷ 对应 Vector 峰值）× 1,000。浮点峰值用 TFLOP/s，整数峰值用 TOPS。								
+  累计实测耗时	  累计实测耗时（ms）= 调用次数 × 单次平均耗时（µs）÷ 1,000。Cube、MBU 和 Vector 的逐算子分析均采用这一口径。								
+  Vector 算力利用率	"  单算子 Vector 利用率 = 理论耗时 ÷ 累计实测耗时。汇总利用率 = 入选向量组理论耗时之和 ÷ 对应实测耗时之和。
+  VEC 流水占比反映忙碌时间，算力利用率反映有效运算量相对理论上限的比例。"								
+  七    通信带宽利用率    |    按每卡消息量、通信拓扑和有效单向带宽计算理论耗时									
+  节点内设备数 n	4	  本通信组在每个节点内参与通信的设备数。按每个节点参与的卡数相同计算。							
+  参与节点数 N	1	  超节点内参与本次通信的节点数。均匀分组时，n × N 等于通信组的设备总数。							
+  每卡消息量 S	"  AllGather 取每卡汇集后的完整输出，ReduceScatter 取每卡切分前的完整输入。S（MB / 次）= 元素数 × 每元素字节数 ÷ 10⁶。
+  通信核未上报张量规格时，根据前序算子主输出的 Shape、Dtype 和并行度推算。"								
+  集合通信理论耗时	"  AllGather、ReduceScatter 的单次理论耗时 T（ms）= (n − 1) / n × S / (2B) + (N − 1) / N × S / (nB)。
+  第一项为节点内耗时，第二项为跨节点耗时。B 为有效单向带宽（GB/s）。N = 1 时，跨节点耗时为 0。"								
+  集合通信折算系数	0.375000	  折算系数 = (n − 1) / (2n) + (N − 1) / (N × n)。折算量 = 每卡消息量 × 系数，理论耗时 = 折算量 ÷ B。							
+  其他通信	  AllReduce 取本卡输入量，PP 收发取本端载荷，折算系数均为 1。理论耗时为消息量除以对应单向带宽。下发任务不计入传输。								
+  带宽利用率	"  单算子带宽利用率 = 累计理论耗时 ÷ 累计实测耗时。整网带宽利用率 = 各段传输理论耗时之和 ÷ 各段传输实测耗时之和。
+  通信耗时占比 = 本段入选传输算子的累计实测耗时 ÷ 本段 Stage 实测耗时。两项统计均不计下发任务。"								
+  UB 规格参考   https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/昇腾950%20NPU架构白皮书.pdf#page=14									
+  硬件资料   https://support.huaweicloud.com/productdesc-aics/aics_01_0005.html									
+  采样仓库   https://github.com/yingyingzizi/pp-kernel-details-20261214/tree/ce9abe3d5ac6ff52c44b189d5bc00a2510d9bb12									
+  采样文件   1p1d_128k_16kbatch_PP0_PP1_full.zip    PP0_rank1 和 PP1_rank5 的 kernel_details.csv.xz									
+  配置来源   https://github.com/CXY-Katrina/workspace/blob/main/minimax_m3/minimax_m3.1_flash/显存测算_v1.xlsx									
+  分析参考   https://github.com/CXY-Katrina/workspace/blob/main/minimax_m3/minimax_m3.1_flash/HY4_Prefill_MFU_逐层算子_分析.xlsx									
