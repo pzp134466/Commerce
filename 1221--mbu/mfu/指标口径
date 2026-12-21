@@ -1,0 +1,29 @@
+1215  /  算子效率核算     ·     蓝色峰值可改，主表与完整表自动重算     ·     点击返回主表 ↗			
+算力 / 带宽基准	采用值	单位	依据与限制（均为单卡）
+Cube BF16	378.4704	TFLOP/s	28 × 1.65 GHz × 8192 FLOP/周期；按 FP8 的一半。
+Cube FP8 / MXFP8	756.9408	TFLOP/s	28 × 1.65 GHz × 16384 FLOP/周期。仅 Cube，不含 Vector。
+Cube MXFP4	1513.8816	TFLOP/s	按 MXFP8 的两倍；仅用于采用 MXFP4 计算的分支，KV 存储 FP4 不代表 Cube 做 FP4。
+Cube 原生 FP32	27.004	TFLOP/s	按用户提供的单卡 Cube 原生 FP32 峰值计算 Router，HF32 Eligible=NO。与 Vector FP32 分开，不使用 HF32 峰值。
+Vector 16 位	47.3088	TFLOP/s	56 × 1.65 GHz × 512 FLOP/周期。FP16 档，BF16 按同档估算。
+Vector FP32	23.6544	TFLOP/s	按 16 位的半速推定，非指令吞吐实测。归约、特殊函数均按数学等效量计。
+HBM	4.0	TB/s	单卡 HBM 读写合计 4 TB/s（十进制）。逻辑张量字节，非 DRAM 计数器实测。
+数据范围	profiling_1215：Decode 第 16 步、PP0 rank1 第 6 步、PP1 rank5 第 7 步。按「计入明细」的阶段、CSV 行号与完整表行号回查 4,046 次 kernel；不加入完全掩盖的调用。		
+硬件档位 · 推定	三份记录均为 Ascend950；观测最多 28 个 Cube、56 个 Vector 核，最高 1650 MHz。采用 28/56 档，不据此断言具体 SKU。若确认采用 32/64 档，B3:B5、B7:B8 可改为 432.5376、865.0752、1730.1504、54.0672、27.0336。		
+来源	NPU_INFO、AICORE_FREQ、kernel_details.csv；硬件档位参照 Atlas 650E 技术白皮书表 5-1（FP8 Cube 756.9/865.1，FP16 Vector 47.3/54.1）。模型假设参照目录内 cxy_MiniMax_M3.1_Flash_PD规格与Prefill算子分析_v10.xlsx 的 Config 等页。		
+读表	主表 I/J/K/L 分别为 MFU、MBU、通信带宽、Vector 利用率；完整表 I/J/R/Q 与之对应。按计算访存比择一显示，其余填 /，不表示零。整行均为 / 时，见主表 N 列或「计算访存比」R 列。主表 I:K 的估算依据见批注；核算页用 ≈ 标示估算值。		
+统一分母	按已计入调用的原始 Duration(us) 求和 t，包含与别的流重叠的时间。先汇总工作量再除以 t；不用扣重后耗时、折合单层时间、整网占比或各次利用率的算术平均。整网/单层占比仍使用原来的扣重时间。		
+MFU	Σ(各精度 Cube GFLOP ÷ 对应 TFLOP/s 峰值) × 1000 ÷ t(μs)。FMA=2。混合精度按各分支理论时间相加，例：MegaMoe 分开核算 FP4 路由专家与 FP8 共享专家。		
+MBU · 逻辑	输入、输出、权重和列明的 scale 各一次，逻辑 MB ÷ t(μs) ÷ HBM(TB/s)，十进制。缓存命中、共享、掩码、页复用、填充、重读等都会造成偏差；超过 100% 保留原值、红字提示，不代表物理带宽超峰值。		
+Vector 利用率	Vector MFU = Σ(各精度 Vector GFLOP ÷ 各自 TFLOP/s 峰值) × 1000 ÷ 原始 μs。单一精度时即实际 Vector 算力 ÷ 理论值。不与 Cube MFU 重复显示，不使用 AIV 忙碌率。融合核按整核耗时。		
+Vector 计数	加、减、乘、除、exp、rsqrt 各算 1，长度 d 的加和算 d−1。比较、排序、整数、位操作、类型转换、搬运不计浮点算量。RMSNorm 每行平方、归约、均值/ε/rsqrt、归一化及 γ 共 4d+2。Softmax 计缩放、减、exp、归约和除。		
+通信带宽 · 等效	用 CSV Name、开始及结束时间对齐 COMMUNICATION_OP。单卡单向等效 GB/s = 总等效 MB × 1000 ÷ t(μs)，含等待。count × dtype 字节数为 C；AllGather/ReduceScatter 分片、Alltoall 每对端分片均为 C(n−1)，AllReduce 为 2C(n−1)/n，点对点为 C。		
+UB 对照 · 非主表	「指标核算」S:U 来自 communication.json → Communication Bandwidth Info → UB，Σ Transit Size(MB) ÷ Σ Transit Time(ms)。只在整组有有效上报时显示，忽略零上报及仅控制回包。与含等待的等效带宽不同，不可相加。		
+融合通信	MC² Dispatch、Combine 按 v46 第 14 页的均衡 EP16 假设，单卡远端逻辑量 = 68×4×6144×每元素字节×15/16；分别取 FP4+E8M0/32 和 BF16，除以完整核时长。不是物理链路实测。MegaMoe 按混合计算核评估，未单算内部通信。		
+稀疏注意力	MSA 按满 128K，Decode 按 DCP4；按请求复用 K。Decode GBSA 按每个查询读取 16 页，按调用区分 FP8 与 A8C4。Prefill GBSA 用下方 B28 的 Union 情景。草稿 FlashAttn 按 4096 窗口，同请求 7 个 query 复用 KV。均非实测有效长度。		
+MoE 与量化	无实际 group_list。均衡 Decode 68×4 路由，Prefill 每卡 4096×4，4352 为缓冲容量。GMM 权重按 B29 个命中专家计。OAI 激活按 gate 缩放 1、sigmoid 4、gate 相乘 1、up+1 与乘积 2、量化缩放 1。		
+未判定	Router 已按 B6 复算。AI CPU、启动和同步不套用 NPU 峰值；对于未记录有效访问范围、动态分支或算法算量的核，不把缓冲区容量当作实测字节。逐行原因见「计算访存比」R 列。		
+计算访存比	每个引擎分别算 I=ΣFLOP/Σ逻辑读写字节，单位 FLOP/B；单精度分界值=对应峰值/HBM。混合精度先按精度求理论时间之和，再取有效峰值=总 FLOP/该时间。Cube 与 Vector 不合并算力。		
+如何选择主指标	比较 Cube、Vector、HBM 三项理论耗时，最大者分别显示 MFU、Vector 利用率、MBU；假设三个资源可并行，等价于分引擎比较强度与分界值。显式通信和 MC² 收发直接看等效 GB/s。此为 Shape 模型的预测，不是实测瓶颈诊断。		
+非浮点与数据搬运	纯搬运的浮点强度为 0。比较、排序、整数、索引或类型转换不套用浮点峰值，仅以可估计读写量展示 MBU 作为参考，不代表已证实 HBM 饱和。逻辑 MBU >100% 提示缓存复用或模型偏差，数值不截断。		
+Prefill GBSA 并集页数	16	页 / 8 个 Q	Top16 满页下，8 个 Q 完全复用取 16，互不重叠取 128。QK 按并集、PV 按每 Q 选 16 页；每个并集组读 K/V 各一次。实际并集未采集，改变假设可能改变判定。
+Decode GMM 命中数	8	专家 / 卡	按 Shape 的 8 个本地专家全部命中，各读一次权重。可用实际活跃数替换；若只命中 1～2 个，可能转为 Cube 计算受限。
